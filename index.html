@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#05070a">
+<title>CHIP-01 · Active Router</title>
+<style>
+  :root{
+    --bg:#05070a; --panel:#0a1520; --line:#1e3f5a;
+    --text:#cfe9ff; --muted:#5f89a8;
+    --accent:#5cf29b; --cool:#59bfff; --warn:#ffb347; --danger:#ff5e5e;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
+    font-family:"Courier New",monospace;overflow:hidden}
+  .chip-app{
+    height:100dvh;max-width:520px;margin:0 auto;display:flex;flex-direction:column;
+    background:radial-gradient(circle at 50% 35%,#0b1622 0%,#05070a 75%);
+  }
+  .chip-hud{flex:none;padding:10px 12px 4px;text-align:center}
+  .chip-title{font-size:11px;color:var(--muted);letter-spacing:1px}
+  .money{font-size:22px;color:var(--accent);text-shadow:0 0 10px rgba(92,242,155,.35)}
+  .billing{display:inline-block;margin-top:2px;padding:2px 12px;
+    border:1px solid rgba(53,196,122,.7);border-radius:12px;color:var(--accent);font-size:11px}
+  .chip-stage{position:relative;flex:1;min-height:0}
+  .chip-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .chip-side{position:absolute;left:6px;top:8px;width:56px;display:flex;flex-direction:column;
+    gap:6px;font-size:9px;pointer-events:none;z-index:2}
+  .chip-side>div{border:1px solid var(--line);background:rgba(8,20,32,.72);border-radius:4px;
+    padding:4px;line-height:1.25}
+  .chip-side span{display:block;color:var(--muted);font-size:8px}
+  .chip-side b{font-weight:600;color:var(--cool);font-size:10px}
+  .chip-side b.danger{color:var(--danger)}
+  .chip-bottom{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 12px}
+  .upg{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:10px}
+  .upg .row{display:flex;justify-content:space-between;color:var(--muted)}
+  .upg .val{color:var(--accent)}
+  .upg button{margin-top:6px;width:100%;padding:7px;background:#102a3f;border:1px solid #2f6b9a;
+    color:#9fd8ff;font:inherit;font-size:11px;border-radius:4px;cursor:pointer}
+  .upg button:disabled{opacity:.4;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="chip-app">
+  <header class="chip-hud">
+    <div class="chip-title">CHIP-01 · ACTIVE ROUTER</div>
+    <div class="money" id="money">$5.70K</div>
+    <div class="billing" id="billing">BILLING $2.00 /TOK · 20 REQ/S</div>
+  </header>
+  <main class="chip-stage">
+    <canvas id="cv"></canvas>
+    <div class="chip-side">
+      <div><span>CLOCK</span><b id="clock">2.62 GHz</b></div>
+      <div><span>TEMP</span><b id="temp">55°C</b></div>
+      <div><span>PACKETS</span><b id="pk">0/2</b></div>
+    </div>
+  </main>
+  <footer class="chip-bottom">
+    <div class="upg">
+      <div class="row"><span id="coolLv">COOLING Lv.0</span><span class="val">+0.40/s</span></div>
+      <button id="buyCool">COOLING $115</button>
+    </div>
+    <div class="upg">
+      <div class="row"><span id="clockLv">CLOCK Lv.0</span><span class="val">+0.18 GHz</span></div>
+      <button id="buyClock">CLOCK $100</button>
+    </div>
+  </footer>
+</div>
+<script>
+const KEY='chip-puzzle-v1', COLS=5, ROWS=4, CENTER=2;
+const N=1,E=2,S=4,W=8, OPP={1:4,4:1,2:8,8:2}, DIR={1:[-1,0],2:[0,1],4:[1,0],8:[0,-1]};
+const stage=document.querySelector('.chip-stage'), cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const rotMask=m=>((m<<1)&15)|(m>>3);
+const fmtMoney=m=>m>=1000?`$${(m/1000).toFixed(2)}K`:`$${Math.round(m)}`;
+function makeMasks(){return Array.from({length:ROWS*COLS},()=>{let m=Math.random()<0.62?(N|S):(N|E);const r=Math.floor(Math.random()*4);for(let i=0;i<r;i++)m=rotMask(m);return m;});}
+let g;
+(function(){let s=null;try{s=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+g={money:s?.money??5700,temp:Math.min(107,s?.temp??55),coolLv:s?.coolLv??0,clockLv:s?.clockLv??0,level:s?.level??0,spawnEvery:Math.max(1.5,s?.spawnEvery??2.7),masks:(Array.isArray(s?.masks)&&s.masks.length===ROWS*COLS)?s.masks.map(v=>(v&15)||(N|S)):makeMasks(),packets:[],spawnTimer:1.2,saveTimer:0,layout:{gx:0,gy:0,cell:56,W:0,H:0}};})();
+function save(){try{localStorage.setItem(KEY,JSON.stringify({money:g.money,temp:g.temp,coolLv:g.coolLv,clockLv:g.clockLv,level:g.level,spawnEvery:g.spawnEvery,masks:g.masks}));}catch(e){}}
+function layout(W,H){const l=64,r=26,t=16,b=44,aw=Math.max(60,W-l-r),ah=Math.max(60,H-t-b);const cell=Math.max(28,Math.min(aw/COLS,ah/ROWS,76));g.layout={gx:l+(aw-cell*COLS)/2,gy:t+(ah-cell*ROWS)/2,cell,W,H};}
+function resize(){const r=stage.getBoundingClientRect();if(!r.width||!r.height)return;const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);layout(r.width,r.height);}
+function rotateAt(r,c){const i=r*COLS+c;g.masks[i]=rotMask(g.masks[i]);g.temp=Math.min(110,g.temp+0.7);for(const p of g.packets)if(p.r===r&&p.c===c)p.stepTimer=0;}
+function spawnPacket(){const c=Math.floor(Math.random()*COLS);g.packets.push({r:0,c,entry:N,ttl:6.5,stepTimer:0.15,waiting:false});g.temp=Math.min(110,g.temp+1);}
+function successPacket(p){const i=g.packets.indexOf(p);if(i<0)return;g.packets.splice(i,1);const billing=2+g.clockLv*0.5;g.money+=9*billing*(g.temp>92?0.5:1);g.temp=Math.min(110,g.temp+2);g.level++;g.spawnEvery=Math.max(1.5,2.7-g.level*0.04);}
+function failPacket(p,ov){const i=g.packets.indexOf(p);if(i<0)return;g.packets.splice(i,1);if(!ov){g.temp=Math.min(110,g.temp+7);g.money=Math.max(0,g.money-10);}}
+function stepPacket(p){const m=g.masks[p.r*COLS+p.c];if(!(m&p.entry)){p.waiting=true;return;}const ex=m&~p.entry;if(!ex){failPacket(p);return;}const bit=ex&-ex,[dr,dc]=DIR[bit],nr=p.r+dr,nc=p.c+dc;if(nr<0||nr>=ROWS||nc<0||nc>=COLS){if(bit===S&&p.r===ROWS-1&&p.c===CENTER)successPacket(p);else failPacket(p);return;}p.r=nr;p.c=nc;p.entry=OPP[bit];p.waiting=false;}
+function update(dt){const clock=2.62+g.clockLv*0.18, si=0.34*(2.62/clock), cool=0.55+g.coolLv*0.4, hot=g.temp>92;
+g.temp=Math.max(30,Math.min(110,g.temp+(g.packets.length*0.38*(clock/2.62)-cool)*dt));
+if(g.temp>=108){for(const p of g.packets.slice())failPacket(p,true);g.packets.length=0;g.temp=82;g.money=Math.max(0,g.money-15);}
+g.spawnTimer-=dt;if(g.spawnTimer<=0){g.spawnTimer=g.spawnEvery;if(g.packets.length<2&&g.temp<104)spawnPacket();}
+for(const p of g.packets.slice()){p.ttl-=dt*(hot?1.5:1);if(p.ttl<=0){failPacket(p);continue;}p.stepTimer-=dt;if(p.stepTimer<=0){stepPacket(p);if(!g.packets.includes(p))continue;p.stepTimer=p.waiting?0.14:si*(hot?1.5:1);}}
+g.saveTimer+=dt;if(g.saveTimer>=1){g.saveTimer=0;save();}}
+function draw(){const{gx,gy,cell,W,H}=g.layout;ctx.clearRect(0,0,W,H);
+for(let c=0;c<COLS;c++){const cx=gx+c*cell+cell/2;ctx.fillStyle='rgba(89,191,255,0.22)';ctx.beginPath();ctx.moveTo(cx-4,gy-9);ctx.lineTo(cx+4,gy-9);ctx.lineTo(cx,gy-3);ctx.closePath();ctx.fill();}
+for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const x=gx+c*cell,y=gy+r*cell,m=g.masks[r*COLS+c],w=g.packets.some(p=>p.r===r&&p.c===c&&p.waiting);ctx.fillStyle=w?'rgba(255,94,94,0.08)':'rgba(10,24,38,0.55)';ctx.strokeStyle=w?'#ff5e5e':'#1e3f5a';ctx.lineWidth=1;ctx.fillRect(x+2,y+2,cell-4,cell-4);ctx.strokeRect(x+2,y+2,cell-4,cell-4);const cx=x+cell/2,cy=y+cell/2,len=cell*0.36;ctx.strokeStyle=w?'#ff8a8a':'#59bfff';ctx.lineWidth=2.2;ctx.lineCap='round';for(const bit of[N,E,S,W])if(m&bit){const[dr,dc]=DIR[bit];ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+dc*len,cy+dr*len);ctx.stroke();}ctx.fillStyle='#0b1c2c';ctx.beginPath();ctx.arc(cx,cy,cell*0.11,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#59bfff';ctx.lineWidth=1.2;ctx.stroke();}
+const sx=gx+CENTER*cell+cell/2,sy=gy+ROWS*cell+24;ctx.strokeStyle='#3a7ca5';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(sx,gy+ROWS*cell);ctx.lineTo(sx,sy-11);ctx.stroke();ctx.strokeRect(sx-26,sy-11,52,22);ctx.fillStyle='#5f89a8';ctx.font='9px monospace';ctx.textAlign='center';ctx.fillText('UPLINK',sx,sy+3);
+for(const p of g.packets){const cx=gx+p.c*cell+cell/2,cy=gy+p.r*cell+cell/2,fr=Math.max(0,Math.min(1,p.ttl/6.5));ctx.strokeStyle=p.waiting?'#ff5e5e':'rgba(92,242,155,0.65)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,cy,cell*0.26,-Math.PI/2,-Math.PI/2+Math.PI*2*fr);ctx.stroke();ctx.fillStyle=p.waiting?'#ff5e5e':'#5cf29b';ctx.beginPath();ctx.arc(cx,cy,cell*0.085,0,Math.PI*2);ctx.fill();}
+const bx=W-18,by=gy,bh=ROWS*cell;ctx.fillStyle='rgba(30,63,90,0.6)';ctx.fillRect(bx,by,8,bh);const hf=Math.max(0,Math.min(1,(g.temp-30)/80));ctx.fillStyle=g.temp>92?'#ff5e5e':g.temp>75?'#ffb347':'#5cf29b';ctx.fillRect(bx,by+bh*(1-hf),8,bh*hf);}
+const el=id=>document.getElementById(id);
+function updateHUD(){const clock=2.62+g.clockLv*0.18,cc=115+g.coolLv*45,clc=100+g.clockLv*40;el('money').textContent=fmtMoney(g.money);el('billing').textContent=`BILLING $${(2+g.clockLv*0.5).toFixed(2)} /TOK`;el('clock').textContent=`${clock.toFixed(2)} GHz`;const t=el('temp');t.textContent=`${Math.round(g.temp)}°C`;t.className=g.temp>92?'danger':'';el('pk').textContent=`${g.packets.length}/2`;el('coolLv').textContent=`COOLING Lv.${g.coolLv}`;el('clockLv').textContent=`CLOCK Lv.${g.clockLv}`;el('buyCool').textContent=`COOLING $${cc}`;el('buyClock').textContent=`CLOCK $${clc}`;el('buyCool').disabled=g.money<cc;el('buyClock').disabled=g.money<clc;}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,{gx,gy,cell}=g.layout,c=Math.floor((x-gx)/cell),row=Math.floor((y-gy)/cell);if(row>=0&&row<ROWS&&c>=0&&c<COLS&&x>=gx&&y>=gy&&x<gx+COLS*cell&&y<gy+ROWS*cell){rotateAt(row,c);updateHUD();}},{passive:false});
+el('buyCool').onclick=()=>{const c=115+g.coolLv*45;if(g.money>=c){g.money-=c;g.coolLv++;save();updateHUD();}};
+el('buyClock').onclick=()=>{const c=100+g.clockLv*40;if(g.money>=c){g.money-=c;g.clockLv++;save();updateHUD();}};
+let last=performance.now(),ha=0;function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);draw();ha+=dt;if(ha>=0.12){ha=0;updateHUD();}requestAnimationFrame(frame);}
+window.addEventListener('resize',resize);resize();updateHUD();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
